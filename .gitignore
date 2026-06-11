@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+venv/
+.env/
+
+# Dataset
+Datasets/
+
+# Generated arrays
+*.npy
+
+# Models
+*.h5
+*.keras
+*.pt
+*.pth
+
+# Logs
+*.csv
+*.log
+
+# Backup scripts
+*-og.py
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
