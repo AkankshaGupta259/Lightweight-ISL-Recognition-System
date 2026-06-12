@@ -56,7 +56,7 @@ from pathlib import Path
 import numpy as np
 import tensorflow as tf
 from scipy.interpolate import interp1d
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.preprocessing import LabelBinarizer
 from tensorflow.keras import callbacks, layers, models, optimizers, regularizers
 
@@ -402,15 +402,18 @@ def main() -> None:
     np.save("label_binarizer_classes.npy", lb.classes_)
     print(f"[DATA]  One-hot shape: {y_onehot.shape}")
 
-    # ── Strict 80/20 stratified split ─────────────────────────────────────────
-    # stratify=y ensures every class has proportional representation in both
-    # train and test sets, simulating evaluation on unseen signers for all words.
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y_onehot,
-        test_size=TEST_SPLIT,
-        random_state=SEED,
-        stratify=y,
-    )
+    # ── Strict 80/20 group split by Signer ID ─────────────────────────────────
+    # We use GroupShuffleSplit so that all samples from the same signer are kept
+    # entirely in either the train set or the test set, preventing data leakage.
+    groups = np.load("groups.npy")
+    print(f"[DATA]  Loaded groups: {groups.shape}   dtype={groups.dtype}")
+    
+    gss = GroupShuffleSplit(n_splits=1, test_size=TEST_SPLIT, random_state=SEED)
+    train_idx, test_idx = next(gss.split(X, y_onehot, groups))
+    
+    X_train, X_test = X[train_idx], X[test_idx]
+    y_train, y_test = y_onehot[train_idx], y_onehot[test_idx]
+    
     print(f"\n[SPLIT] Train: {len(X_train)} samples  |  Test: {len(X_test)} samples")
     print(f"[SPLIT] Validation metric reflects generalisation to unseen signers.")
 
@@ -465,9 +468,9 @@ def main() -> None:
     cb_list = [cb_checkpoint, cb_reduce_lr, cb_early_stop, cb_csv]
 
     # ── Training ──────────────────────────────────────────────────────────────
-    print("\n" + "─" * 70)
-    print("  Starting training …")
-    print("─" * 70)
+    print("\n" + "-" * 70)
+    print("  Starting training ...")
+    print("-" * 70)
 
     with tf.device(device):
         history = model.fit(
@@ -480,29 +483,29 @@ def main() -> None:
 
     # ── Save training history ─────────────────────────────────────────────────
     np.save(HISTORY_SAVE, history.history)
-    print(f"\n[SAVE]  Training history → {HISTORY_SAVE}")
+    print(f"\n[SAVE]  Training history -> {HISTORY_SAVE}")
 
     # ── Final evaluation on test set (no augmentation) ────────────────────────
-    print("\n" + "─" * 70)
+    print("\n" + "-" * 70)
     print("  Final evaluation on held-out test set (no augmentation)")
-    print("─" * 70)
+    print("-" * 70)
 
     with tf.device(device):
         test_loss, test_acc = model.evaluate(val_gen, verbose=1)
 
     print(f"\n[RESULT] Test Loss     : {test_loss:.4f}")
     print(f"[RESULT] Test Accuracy : {test_acc * 100:.2f}%")
-    print(f"\n[SAVE]   Best model    → {MODEL_SAVE}")
+    print(f"\n[SAVE]   Best model    -> {MODEL_SAVE}")
 
     # ── Per-class accuracy report ─────────────────────────────────────────────
-    # ⚠️  IMPORTANT: Do NOT use model.predict(val_gen) here.
+    # [WARNING] IMPORTANT: Do NOT use model.predict(val_gen) here.
     #     AugmentedSequence shuffles its internal index order on creation,
     #     so predictions from the generator come back in SHUFFLED order while
     #     y_test is in the ORIGINAL array order — every prediction would be
     #     paired with the wrong ground-truth label, causing 0% per-class.
     #     Fix: predict directly on X_test (the raw array) which always
     #     preserves the original order and aligns with y_test exactly.
-    print("\n[INFO]  Computing per-class accuracy on test set …")
+    print("\n[INFO]  Computing per-class accuracy on test set ...")
     with tf.device(device):
         y_pred_probs = model.predict(X_test, batch_size=BATCH_SIZE, verbose=0)  # (N_test, C)
     y_pred_cls = np.argmax(y_pred_probs, axis=1)   # predicted class indices
@@ -534,7 +537,7 @@ def main() -> None:
 
     print("\n  Class-level accuracy (test set):")
     print(f"  {'Label':<30}  {'Correct':>7}  {'Total':>5}  {'Acc':>7}")
-    print("  " + "─" * 57)
+    print("  " + "-" * 57)
     for cls_idx in range(num_classes_actual):
         if total_per_class[cls_idx] == 0:
             continue
@@ -542,7 +545,7 @@ def main() -> None:
         # (both data_pipeline and label_map use the same alphabetical sort)
         lbl = label_map[cls_idx] if label_map is not None else str(cls_idx)
         acc = correct_per_class[cls_idx] / total_per_class[cls_idx]
-        marker = " ✓" if acc == 1.0 else ("  " if acc > 0 else "  ")
+        marker = " *" if acc == 1.0 else ("  " if acc > 0 else "  ")
         print(f"  {marker}{str(lbl):<30}  {correct_per_class[cls_idx]:>7}  "
               f"{total_per_class[cls_idx]:>5}  {acc*100:>6.1f}%")
 

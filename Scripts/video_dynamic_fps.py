@@ -62,7 +62,7 @@ warnings.filterwarnings("ignore")
 
 DEFAULT_MODEL_PATH    = "isl_tcn_unseen_model.h5"
 DEFAULT_LABEL_MAP     = "label_map.npy"
-DEFAULT_INPUT_DIR     = "./Datasets/Live-test-2"
+DEFAULT_INPUT_DIR     = "./Datasets/Live-Tests"
 DEFAULT_TARGET_FRAMES = 60
 DEFAULT_TOP_K         = 5
 DEFAULT_VIDEO_EXT     = {".mp4", ".mov"}
@@ -550,7 +550,7 @@ def main() -> None:
         sys.exit(f"[ERROR] Model not found: '{args.model}'\n"
                  "        Run train_tcn_unseen_signers.py first.")
 
-    print(f"\n[INFO] Loading model: {args.model} …", end=" ", flush=True)
+    print(f"\n[INFO] Loading model: {args.model} ...", end=" ", flush=True)
     model = tf.keras.models.load_model(args.model)
     print("done")
     print(f"[INFO] Input shape  : {model.input_shape}")
@@ -606,7 +606,7 @@ def main() -> None:
                 continue
 
             n_raw = len(bgr_frames)
-            print(f"        Raw frames: {n_raw}  \u2192  warped to {DEFAULT_TARGET_FRAMES}")
+            print(f"        Raw frames: {n_raw}  ->  warped to {DEFAULT_TARGET_FRAMES}")
 
             # ── Step 2: Predict ───────────────────────────────────────────────
             top_preds = run_inference(model, tensor, label_map, args.top_k)
@@ -655,8 +655,8 @@ def main() -> None:
         n_top5_ok = sum(1 for r in summary_rows if r["top5_ok"])
 
         for r in summary_rows:
-            t1_sym = "✓" if r["top1_ok"] else ("✗" if r["true_label"] else "?")
-            t5_sym = "✓" if r["top5_ok"] else ("✗" if r["true_label"] else "?")
+            t1_sym = "*" if r["top1_ok"] else ("x" if r["true_label"] else "?")
+            t5_sym = "*" if r["top5_ok"] else ("x" if r["true_label"] else "?")
             print(f"  {r['filename']:<28}  "
                   f"{(r['true_label'] or '?').upper():<18}  "
                   f"{r['pred_label'].upper():<18}  "
